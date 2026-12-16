@@ -1,97 +1,72 @@
-# 🔒 Keycloak 2FA Email Authenticator
+# Keycloak 2FA Email Authenticator
 
-Keycloak Authentication Provider implementation to get a two factor authentication with an OTP (One-time-password) send via Email (through SMTP).
+A Keycloak Authentication Provider for two-factor authentication (2FA) via email OTP. Supports Keycloak SMTP, SendGrid, AWS SES, and Mailgun.
 
-When logging in with this provider, you can send a verification code (OTP) to the user's e-mail address.
-Tested with Keycloak version 26.x. If you are using a different Keycloak version, don't forget to change the version in pom.xml file.
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.mesutpiskin/keycloak-2fa-email-authenticator.svg)](https://central.sonatype.com/artifact/io.github.mesutpiskin/keycloak-2fa-email-authenticator)
+[![Java Version](https://img.shields.io/badge/Java-21-orange.svg)](https://adoptium.net/)
+[![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
-The [Server Development part of the Keycloak reference documentation](https://www.keycloak.org/docs/latest/server_development/index.html) contains additional resources and examples for developing custom Keycloak extensions.
+## Documentation
 
-# Development
+Full documentation — installation, configuration, template customization, and contribution guide — is available at:
 
-If you are using Eclipse, you need to install the Lombok plugin, otherwise Eclipse cannot resolve `log` which is declared at runtim through @JBossLog annotation.
-Find further information at https://projectlombok.org/setup/eclipse
+**https://mesutpiskin.github.io/keycloak-2fa-email-authenticator/**
 
-# 🚀 Deployment
+## Highlights
 
-## 🖥 Local Build
+- Email OTP login for Keycloak browser flows
+- Configurable code length, TTL, resend cooldown, and max attempts
+- Optional **masked email display** on the OTP form for better UX after the code is sent
+- Multiple email delivery backends: Keycloak SMTP, SendGrid, AWS SES, and Mailgun
 
-> This project requires **Java 21** and Maven.
+## Related projects
 
-1. **Install Java 21**  
-   Check your Java version:
-   ```bash
-   java -version
-   ```
-   Ensure it shows Java 21. If not, download and install it from [Adoptium](https://adoptium.net/) or another trusted source.
+Need OTP via SMS, Telegram, WhatsApp, or Signal? See the sibling project: **[keycloak-2fa-messaging-authenticator](https://github.com/mesutpiskin/keycloak-2fa-messaging-authenticator)** — same approach, different channel.
 
-2. **Install Maven**  
-   Verify Maven installation:
-   ```bash
-   mvn -version
-   ```
-   If Maven is not installed, download it from [Apache Maven](https://maven.apache.org/download.cgi) and follow the installation instructions.
+## Quick Start
 
-3. **Clone the Repository**  
-   Clone this project to your local machine:
-   ```bash
-   git clone <repository-url>
-   cd <repository-directory>
-   ```
+The easiest way to get the JAR is via Maven Central. Use the version matching your Keycloak installation:
 
-4. **Build the Project**  
-   Run the following command to build the project and generate the JAR file:
-   ```bash
-   mvn clean package
-   ```
-   This will create the JAR file `target/keycloak-2fa-email-authenticator-<version>.jar`.
+**Maven:**
+```xml
+<dependency>
+  <groupId>io.github.mesutpiskin</groupId>
+  <artifactId>keycloak-2fa-email-authenticator</artifactId>
+  <version>26.3.0-KC26.6.1</version>
+</dependency>
+```
 
-5. **Deploy the JAR**  
-   - For a standard Keycloak installation, copy the generated JAR file to the Keycloak providers directory:
-     ```bash
-     cp target/keycloak-2fa-email-authenticator-<version>.jar <keycloak-home>/providers/
-     ```
-   - For a Dockerized Keycloak setup, copy the JAR to the deployments directory:
-     ```bash
-     cp target/keycloak-2fa-email-authenticator-<version>.jar /opt/jboss/keycloak/standalone/deployments/
-     ```
+**Gradle:**
+```groovy
+implementation 'io.github.mesutpiskin:keycloak-2fa-email-authenticator:26.3.0-KC26.6.1'
+```
 
-6. **Build Keycloak**  
-   Ensure Keycloak recognizes the new provider by running:
-   ```bash
-   bin/kc.sh build
-   ```
+> Version format: `<plugin-version>-KC<keycloak-version>` — all versions on [Maven Central](https://central.sonatype.com/artifact/io.github.mesutpiskin/keycloak-2fa-email-authenticator).
 
-## Providers
+## Contributing
 
-`mvn package` will create a jar file.
-copy `keycloak-2fa-email-authenticator.jar` to `keycloak/providers/` directory.
+Contributions are welcome — bug reports, feature requests, translations, and pull requests. Please open an issue first for significant changes.
 
-If you are Dockerized keycloak then copy to `/opt/jboss/keycloak/standalone/deployments/` directory.
+- [Contributing guide](CONTRIBUTING.md) — development setup, workflow, and pull request checklist
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security policy](SECURITY.md) — report vulnerabilities privately, not as a public issue
+- [Accessibility](ACCESSIBILITY.md) — goals, known limitations, and how to report a barrier
+- [Keycloak compatibility](COMPATIBILITY.md) — which Keycloak versions each release supports
 
-## Build
+## Sponsor
 
-Don't forget to start kc.sh with build parameter to make KeyCloak recognize the new povider:
+This project is developed and maintained voluntarily.
+If you'd like to support it, donations go to [KACUV](https://kacuv.org/en/) —
+a non-profit supporting children in need.
 
-> bin/kc.sh build
-
-# Configuration
-
-## Email Configuration
-
-Don't forget to configure your realm's SMTP settings, otherwise no email will be send:
-1. Login as admin on your KeyCloak installation.
-2. Switch to your realm
-3. Click `Realm settings` from the menu on the left.
-4. Click on the `Email`-tab and enter your smpt data.
-
-## Authentication Flow
-Create new browser login authentication flow and add Email OTP flow after Username Password Form.
-
-<img src="static/otp-form.png">
+[![Donate](https://img.shields.io/badge/Donate-KACUV-blue)](https://kacuv.org/en/)
 
 ## Keycloakify
 
 [Keycloakify v10 example](https://github.com/ckbaker10/keycloakify-starter/tree/email2fa-styling)
 
 [README](https://github.com/ckbaker10/keycloakify-starter/blob/email2fa-styling/README-EMAIL2FA.md)
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

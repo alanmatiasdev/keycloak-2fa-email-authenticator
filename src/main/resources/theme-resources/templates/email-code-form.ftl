@@ -5,15 +5,17 @@
     <#elseif section="form">
         <form id="kc-otp-login-form" class="${properties.kcFormClass!}" action="${url.loginAction}"
             method="post">
+            <#assign otpLength = (codeLength!6)>
 
             <div class="${properties.kcFormGroupClass!}">
                 <div class="${properties.kcLabelWrapperClass!}">
-                    <label for="emailCode" class="${properties.kcLabelClass!}">${msg("emailOtpForm")}</label>
+                    <label for="emailCode" class="${properties.kcLabelClass!}">${msg("emailOtpForm", otpLength)}<#if maskedEmail??> <strong>${maskedEmail}</strong></#if></label>
                 </div>
 
             <div class="${properties.kcInputWrapperClass!}">
                 <input id="emailCode" name="emailCode" autocomplete="off" type="text" class="${properties.kcInputClass!}"
-                       autofocus aria-invalid="<#if messagesPerField.existsError('emailCode')>true</#if>"/>
+                       autofocus aria-invalid="<#if messagesPerField.existsError('emailCode')>true</#if>"
+                       <#if maxAttemptsReached?? && maxAttemptsReached>disabled</#if>/>
 
                 <#if messagesPerField.existsError('emailCode')>
                     <span id="input-error-otp-code" class="${properties.kcInputErrorMessageClass!}"
@@ -32,8 +34,10 @@
 
                 <div id="kc-form-buttons">
                     <div class="${properties.kcFormButtonsWrapperClass!}">
-                        <input class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonLargeClass!}" name="login" type="submit" value="${msg("doLogIn")}" />
-                        <input class="${properties.kcButtonClass!} ${properties.kcButtonDefaultClass!} ${properties.kcButtonLargeClass!}" name="resend" type="submit" value="${msg("resendCode")}"/>
+                        <#if !(maxAttemptsReached?? && maxAttemptsReached)>
+                            <input class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!} ${properties.kcButtonLargeClass!}" name="login" type="submit" value="${msg("doLogIn")}" />
+                        </#if>
+                        <input class="${properties.kcButtonClass!} <#if maxAttemptsReached?? && maxAttemptsReached>${properties.kcButtonPrimaryClass!}<#else>${properties.kcButtonDefaultClass!}</#if> ${properties.kcButtonLargeClass!}" name="resend" type="submit" value="${msg("resendCode")}"/>
                         <input class="${properties.kcButtonClass!} ${properties.kcButtonDefaultClass!} ${properties.kcButtonLargeClass!}" name="cancel" type="submit" value="${msg("doCancel")}"/>
                     </div>
                 </div>

@@ -1,180 +1,82 @@
 package com.mesutpiskin.keycloak.auth.email;
 
-import org.keycloak.authentication.AuthenticationFlowContext;
-import org.keycloak.authentication.AuthenticationFlowError;
-import org.keycloak.authentication.AuthenticationFlowException;
-import org.keycloak.email.EmailException;
-import org.keycloak.email.EmailTemplateProvider;
-import org.keycloak.events.Errors;
-import org.keycloak.forms.login.LoginFormsProvider;
-import org.keycloak.models.AuthenticationExecutionModel;
-import org.keycloak.models.AuthenticatorConfigModel;
+import org.keycloak.authentication.CredentialValidator;
+import org.keycloak.authentication.RequiredActionFactory;
+import org.keycloak.authentication.RequiredActionProvider;
+import org.keycloak.credential.CredentialProvider;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.models.SubjectCredentialManager;
 import org.keycloak.models.UserModel;
-import org.keycloak.models.utils.FormMessage;
-import org.keycloak.services.messages.Messages;
-import org.keycloak.sessions.AuthenticationSessionModel;
-import org.keycloak.authentication.authenticators.browser.AbstractUsernameFormAuthenticator;
-import org.keycloak.common.util.SecretGenerator;
 
-import org.jboss.logging.Logger;
-import jakarta.ws.rs.core.MultivaluedMap;
-import jakarta.ws.rs.core.Response;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
-public class EmailAuthenticatorForm extends AbstractUsernameFormAuthenticator {
+/**
+ * Credential-based email OTP authenticator ({@code email-authenticator}): a
+ * user is eligible only after enrolling an {@code email-authenticator}
+ * credential.
+ * <p>
+ * This follows Keycloak's convention for built-in second factors such as OTP and
+ * WebAuthn:
+ * </p>
+ * <ul>
+ * <li>"Condition - User Configured" only fires for users who have actually
+ * enrolled.</li>
+ * <li>Because it implements {@link CredentialValidator}, Keycloak lists it
+ * under "Try Another Way" only for users with a stored credential, ordered by
+ * the user's credential priority.</li>
+ * <li>The account console offers enrolment through
+ * {@link EmailAuthenticatorRequiredAction}.</li>
+ * </ul>
+ * <p>
+ * To offer email OTP to every user with an email address without enrolment,
+ * use {@link NoEnrollmentEmailAuthenticatorForm} instead.
+ * </p>
+ *
+ * @author Mesut Pişkin
+ * @version 26.1.1
+ * @since 1.0.0
+ * @see AbstractEmailAuthenticatorForm
+ */
+public class EmailAuthenticatorForm extends AbstractEmailAuthenticatorForm
+        implements CredentialValidator<EmailAuthenticatorCredentialProvider> {
 
-    protected static final Logger logger = Logger.getLogger(EmailAuthenticatorForm.class);
-
-    @Override
-    public void authenticate(AuthenticationFlowContext context) {
-        challenge(context, null);
-    }
-
-    @Override
-    protected Response challenge(AuthenticationFlowContext context, String error, String field) {
-        generateAndSendEmailCode(context);
-
-        LoginFormsProvider form = context.form().setExecution(context.getExecution().getId());
-        if (error != null) {
-            if (field != null) {
-                form.addError(new FormMessage(field, error));
-            } else {
-                form.setError(error);
-            }
-        }
-        Response response = form.createForm("email-code-form.ftl");
-        context.challenge(response);
-        return response;
-    }
-
-
-
-    private void generateAndSendEmailCode(AuthenticationFlowContext context) {
-        AuthenticatorConfigModel config = context.getAuthenticatorConfig();
-        AuthenticationSessionModel session = context.getAuthenticationSession();
-
-        if (session.getAuthNote(EmailConstants.CODE) != null) {
-            // skip sending email code
-            return;
-        }
-
-        int length = EmailConstants.DEFAULT_LENGTH;
-        int ttl = EmailConstants.DEFAULT_TTL;
-        if (config != null) {
-            // get config values
-            length = Integer.parseInt(config.getConfig().get(EmailConstants.CODE_LENGTH));
-            ttl = Integer.parseInt(config.getConfig().get(EmailConstants.CODE_TTL));
-        }
-
-        String code = SecretGenerator.getInstance().randomString(length, SecretGenerator.DIGITS);
-        sendEmailWithCode(context.getSession(), context.getRealm(), context.getUser(), code, ttl);
-        session.setAuthNote(EmailConstants.CODE, code);
-        session.setAuthNote(EmailConstants.CODE_TTL, Long.toString(System.currentTimeMillis() + (ttl * 1000L)));
-    }
-
-    @Override
-    public void action(AuthenticationFlowContext context) {
-        UserModel userModel = context.getUser();
-        if (!enabledUser(context, userModel)) {
-            // error in context is set in enabledUser/isDisabledByBruteForce
-            return;
-        }
-
-        MultivaluedMap<String, String> formData = context.getHttpRequest().getDecodedFormParameters();
-        if (formData.containsKey("resend")) {
-            resetEmailCode(context);
-            challenge(context, null);
-            return;
-        }
-
-        if (formData.containsKey("cancel")) {
-            resetEmailCode(context);
-            context.resetFlow();
-            return;
-        }
-
-        AuthenticationSessionModel session = context.getAuthenticationSession();
-        String code = session.getAuthNote(EmailConstants.CODE);
-        String ttl = session.getAuthNote(EmailConstants.CODE_TTL);
-        String enteredCode = formData.getFirst(EmailConstants.CODE);
-
-        if (enteredCode.equals(code)) {
-            if (Long.parseLong(ttl) < System.currentTimeMillis()) {
-                // expired
-                context.getEvent().user(userModel).error(Errors.EXPIRED_CODE);
-                Response challengeResponse = challenge(context, Messages.EXPIRED_ACTION_TOKEN_SESSION_EXISTS, EmailConstants.CODE);
-                context.failureChallenge(AuthenticationFlowError.EXPIRED_CODE, challengeResponse);
-            } else {
-                // valid
-                resetEmailCode(context);
-                context.success();
-            }
-        } else {
-            // invalid
-            AuthenticationExecutionModel execution = context.getExecution();
-            if (execution.isRequired()) {
-                context.getEvent().user(userModel).error(Errors.INVALID_CODE);
-                Response challengeResponse = challenge(context, Messages.INVALID_ACCESS_CODE, EmailConstants.CODE);
-                context.failureChallenge(AuthenticationFlowError.INVALID_CREDENTIALS, challengeResponse);
-            } else if (execution.isConditional() || execution.isAlternative()) {
-                context.attempted();
-            }
-        }
-    }
-
-    protected String disabledByBruteForceError() {
-        return Messages.INVALID_ACCESS_CODE;
-    }
-
-    private void resetEmailCode(AuthenticationFlowContext context) {
-        context.getAuthenticationSession().removeAuthNote(EmailConstants.CODE);
-    }
-
-    @Override
-    public boolean requiresUser() {
-        return true;
-    }
-
+    /**
+     * A user is configured when they have an email address <em>and</em> a stored
+     * {@link EmailAuthenticatorCredentialModel#TYPE_ID email-authenticator}
+     * credential.
+     */
     @Override
     public boolean configuredFor(KeycloakSession session, RealmModel realm, UserModel user) {
-        return user.getEmail() != null;
+        return hasEmail(user) && hasStoredEmailCredential(user);
+    }
+
+    private static boolean hasStoredEmailCredential(UserModel user) {
+        SubjectCredentialManager credentialManager = user.credentialManager();
+        if (credentialManager == null) {
+            return false;
+        }
+        return credentialManager
+                .getStoredCredentialsByTypeStream(EmailAuthenticatorCredentialModel.TYPE_ID)
+                .findAny()
+                .isPresent();
     }
 
     @Override
-    public void setRequiredActions(KeycloakSession session, RealmModel realm, UserModel user) {
-        // NOOP
+    public EmailAuthenticatorCredentialProvider getCredentialProvider(KeycloakSession session) {
+        return (EmailAuthenticatorCredentialProvider) session.getProvider(CredentialProvider.class,
+                EmailAuthenticatorCredentialProviderFactory.PROVIDER_ID);
     }
 
+    /**
+     * Declares the enrolment required action so Keycloak and the account console
+     * know how this credential is set up. It is never assigned automatically
+     * (see {@link #setRequiredActions}).
+     */
     @Override
-    public void close() {
-        // NOOP
-    }
-
-    private void sendEmailWithCode(KeycloakSession session, RealmModel realm, UserModel user, String code, int ttl) {
-        if (user.getEmail() == null) {
-            logger.warnf("Could not send access code email due to missing email. realm=%s user=%s", realm.getId(), user.getUsername());
-            throw new AuthenticationFlowException(AuthenticationFlowError.INVALID_USER);
-        }
-
-        Map<String, Object> mailBodyAttributes = new HashMap<>();
-        mailBodyAttributes.put("username", user.getUsername());
-        mailBodyAttributes.put("code", code);
-        mailBodyAttributes.put("ttl", ttl);
-
-        String realmName = realm.getDisplayName() != null ? realm.getDisplayName() : realm.getName();
-        List<Object> subjectParams = List.of(realmName);
-        try {
-            EmailTemplateProvider emailProvider = session.getProvider(EmailTemplateProvider.class);
-            emailProvider.setRealm(realm);
-            emailProvider.setUser(user);
-            // Don't forget to add the welcome-email.ftl (html and text) template to your theme.
-            emailProvider.send("emailCodeSubject", subjectParams, "code-email.ftl", mailBodyAttributes);
-        } catch (EmailException eex) {
-            logger.errorf(eex, "Failed to send access code email. realm=%s user=%s", realm.getId(), user.getUsername());
-        }
+    public List<RequiredActionFactory> getRequiredActions(KeycloakSession session) {
+        return Collections.singletonList((EmailAuthenticatorRequiredActionFactory) session.getKeycloakSessionFactory()
+                .getProviderFactory(RequiredActionProvider.class, EmailAuthenticatorRequiredAction.PROVIDER_ID));
     }
 }
